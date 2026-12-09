@@ -1,0 +1,33 @@
+{
+    "$schema": "vendor/pushinbr/pam-native-plugin-kit/resources/pam-native.idl.schema.json",
+    "version": 1,
+    "namespace": "Pam.AgeRange",
+    "enums": {
+        "AgeRangeStatus": {
+            "Shared": 1,
+            "Declined": 2,
+            "VerificationRequired": 3,
+            "Unavailable": 4
+        },
+        "AgeRangeSource": {
+            "SelfDeclared": 1,
+            "Guardian": 2,
+            "Verified": 3
+        }
+    },
+    "records": {
+        "AgeRangeRequest": {
+            "gate1": "int",
+            "gate2": "int?",
+            "gate3": "int?"
+        },
+        "AgeRangeResult": {
+            "status": "AgeRangeStatus",
+            "lower": "int?",
+            "upper": "int?",
+            "source": "AgeRangeSource?",
+            "mandatory": "bool",
+            "error": "string?"
+        }
+    }
+}
