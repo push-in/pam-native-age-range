@@ -174,8 +174,9 @@ jobs:
           SWIFT
           cd "$RUNNER_TEMP/plugin"
           for destination in 'generic/platform=iOS' 'generic/platform=iOS Simulator'; do
-            xcodebuild -scheme PamAgeRange -configuration Release -destination "$destination" \
-              -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO build | tail -n 5
+            # -quiet prints only warnings and errors.
+            xcodebuild -quiet -scheme PamAgeRange -configuration Release -destination "$destination" \
+              -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO build
           done
       # The generated host keeps deployment target 15.0, so every Declared Age
       # Range symbol must be a weak reference: then the app links the iOS 26
@@ -212,8 +213,10 @@ jobs:
           xcrun --sdk iphonesimulator swiftc -swift-version 5 -target arm64-apple-ios15.0-simulator \
             ios/Sources/AgeRangeAnswer.swift ios/Sources/AgeRangeStore.swift tests/ios-launch/main.swift \
             -o "$RUNNER_TEMP/age-range-launch"
-          xcrun otool -l "$RUNNER_TEMP/age-range-launch" | grep -B1 -A2 'DeclaredAgeRange' | tee "$RUNNER_TEMP/load.txt"
-          grep -q 'LC_LOAD_WEAK_DYLIB' "$RUNNER_TEMP/load.txt" || { echo "::error::DeclaredAgeRange is not weak-linked"; exit 1; }
+          # The load command that names DeclaredAgeRange must be LC_LOAD_WEAK_DYLIB.
+          load=$(xcrun otool -l "$RUNNER_TEMP/age-range-launch" | awk '/^ *cmd / {cmd = $2} /name .*DeclaredAgeRange\.framework/ {print cmd}')
+          echo "DeclaredAgeRange load command: ${load:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$load" = LC_LOAD_WEAK_DYLIB ] || { echo "::error::DeclaredAgeRange is not weak-linked"; exit 1; }
       - name: Run it on iOS 18.6 (no DeclaredAgeRange) and iOS 26.2
         run: |
           set -euo pipefail
