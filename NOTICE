@@ -1,0 +1,14 @@
+pam-native-age-range
+Copyright 2026 Pushin
+
+This product includes software developed by Pushin as part of the PAM
+ecosystem (https://github.com/push-in/pam), licensed under the Apache
+License, Version 2.0.
+
+The Android implementation calls the Google Play Age Signals library
+(com.google.android.play:age-signals), which the application's build
+downloads from Google's Maven repository under the Android Software
+Development Kit License. It is not redistributed here.
+
+The iOS implementation calls Apple's Declared Age Range framework, part of
+the iOS SDK.

@@ -1,0 +1,239 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  php:
+    name: PHP contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - run: composer validate --strict --no-check-lock
+      - run: composer update --prefer-dist --no-interaction --no-progress
+      - name: Tests (fake bridge, IDL contract, MobileRuntimeAudit)
+        run: php tests/run.php
+      - run: vendor/bin/phpstan analyse --no-progress
+      - name: Plugin Kit validation and conformance
+        run: |
+          set -euo pipefail
+          vendor/bin/pam-native-plugin validate pam-native.plugin.json
+          vendor/bin/pam-native-plugin conformance . --json > conformance.json
+          jq -e '.resultCode == 1' conformance.json
+
+  android:
+    name: Android compile, unit tests and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      # The module compiles against the plugin API of the pushinbr/pam-native
+      # release `composer require` picks (its dist ships android/plugin-api).
+      - name: Resolve the PAM Native core
+        run: |
+          set -euo pipefail
+          composer update --prefer-dist --no-dev --no-interaction --no-progress
+          echo "Building against pushinbr/pam-native $(jq -r '.packages[] | select(.name == "pushinbr/pam-native") | .version' composer.lock)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Install the Android platform
+        run: sdkmanager "platforms;android-36"
+      # repo.maven.apache.org answers GitHub runners 429 for minutes at a time;
+      # Google's public mirror serves the same artifacts (same checksums).
+      - name: Route Maven Central through Google's mirror
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat >"$HOME/.gradle/init.d/maven-central-mirror.gradle" <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def central = { repo ->
+              repo instanceof MavenArtifactRepository &&
+                  repo.url.toString().replaceAll('/+$', '') == 'https://repo.maven.apache.org/maven2'
+          }
+          def redirect = { repositories ->
+              repositories.configureEach { repo -> if (central(repo)) repo.url = mirror }
+          }
+          beforeSettings { settings ->
+              redirect(settings.buildscript.repositories)
+              redirect(settings.pluginManagement.repositories)
+              redirect(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+              redirect(buildscript.repositories)
+              redirect(repositories)
+          }
+          GRADLE
+      - name: assembleDebug, testDebugUnitTest (FakeAgeSignalsManager) and lintDebug (warningsAsErrors)
+        run: |
+          set -uo pipefail
+          # Retry only transient repository errors, never compile, test or lint failures.
+          for attempt in 1 2 3; do
+            vendor/pushinbr/pam-native/android/gradlew -p android --no-daemon --console=plain \
+              assembleDebug testDebugUnitTest lintDebug 2>&1 | tee gradle.log
+            status=${PIPESTATUS[0]}
+            [ "$status" -eq 0 ] && exit 0
+            if [ "$attempt" -eq 3 ] || ! grep -Eq 'status code (429|5[0-9][0-9]) from server|Too Many Requests|Read timed out|Connect timed out' gradle.log; then
+              exit "$status"
+            fi
+            echo "Transient repository error; retrying in $((attempt * 30)) seconds"
+            sleep $((attempt * 30))
+          done
+      - name: Keep the test and lint reports
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: android-reports
+          path: |
+            android/build/reports/
+            android/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ios:
+    name: iOS on Xcode ${{ matrix.xcode }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Each Xcode 26 release that adds Declared Age Range API the plugin
+          # compiles in behind `#if compiler(...)`: 26.2 (isEligibleForAgeFeatures,
+          # the "...Checked" declarations), 26.4 (requiredRegulatoryFeatures) and
+          # 26.5+ (`confirmed`).
+          # The image ships no iOS 26.0 platform for Xcode 26.0.1 ("iOS 26.0 is not
+          # installed"), so that Xcode runs the macOS contracts only.
+          - { xcode: '26.0.1', runner: macos-26, sdk: true, ios: false }
+          - { xcode: '26.2', runner: macos-26, sdk: true, ios: true }
+          - { xcode: '26.4.1', runner: macos-26, sdk: true, ios: true }
+          - { xcode: '26.6', runner: macos-26, sdk: true, ios: true }
+          # No DeclaredAgeRange module: the `#if canImport` fallback answers `unsupported`.
+          - { xcode: '16.4', runner: macos-15, sdk: false, ios: true }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - name: Resolve the PAM Native core
+        run: composer update --prefer-dist --no-dev --no-interaction --no-progress
+      - run: xcrun swift --version
+      - name: Declared Age Range mapping contracts (macOS 26)
+        if: matrix.sdk
+        run: |
+          set -euo pipefail
+          xcrun swiftc -swift-version 5 -target arm64-apple-macos26.0 \
+            ios/Sources/AgeRangeAnswer.swift ios/Sources/AgeRangeStore.swift tests/ios-contracts/main.swift \
+            -o "$RUNNER_TEMP/age-range-contracts"
+          "$RUNNER_TEMP/age-range-contracts"
+      # The module compiles against the PamNative Swift package of the
+      # resolved core, with deployment target 15.0 as in the generated host.
+      - name: Compile the plugin for iOS 15.0+
+        if: matrix.ios
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/plugin/Sources/PamAgeRange"
+          cp ios/Sources/*.swift "$RUNNER_TEMP/plugin/Sources/PamAgeRange/"
+          cat > "$RUNNER_TEMP/plugin/Package.swift" <<SWIFT
+          // swift-tools-version: 5.9
+          import PackageDescription
+          let package = Package(
+              name: "PamAgeRange",
+              platforms: [.iOS("15.0")],
+              products: [.library(name: "PamAgeRange", targets: ["PamAgeRange"])],
+              dependencies: [.package(path: "$GITHUB_WORKSPACE/vendor/pushinbr/pam-native/ios")],
+              targets: [.target(name: "PamAgeRange", dependencies: [.product(name: "PamNative", package: "ios")])],
+              swiftLanguageVersions: [.v5]
+          )
+          SWIFT
+          cd "$RUNNER_TEMP/plugin"
+          for destination in 'generic/platform=iOS' 'generic/platform=iOS Simulator'; do
+            # -quiet prints only warnings and errors.
+            xcodebuild -quiet -scheme PamAgeRange -configuration Release -destination "$destination" \
+              -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO build
+          done
+      # The generated host keeps deployment target 15.0, so every Declared Age
+      # Range symbol must be a weak reference: then the app links the iOS 26
+      # framework weakly and still launches on iOS 15 to 18.
+      - name: Declared Age Range symbols are weak references
+        if: matrix.sdk && matrix.ios
+        run: |
+          set -euo pipefail
+          objects=$(find "$RUNNER_TEMP/derived" -path '*PamAgeRange.build*' -name '*.o' -path '*Release-iphoneos*')
+          [ -n "$objects" ] || { echo "::error::no PamAgeRange objects were built"; exit 1; }
+          references=$(nm -m $objects | grep '(undefined)' | grep '16DeclaredAgeRange' || true)
+          [ -n "$references" ] || { echo "::error::the plugin references no DeclaredAgeRange symbol"; exit 1; }
+          echo "$references" | sed 's/^/  /'
+          if echo "$references" | grep -v 'weak external' ; then
+            echo "::error::strong DeclaredAgeRange references above would crash the app at launch before iOS 26"
+            exit 1
+          fi
+          echo "$(echo "$references" | wc -l | tr -d ' ') DeclaredAgeRange references, all weak" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  ios-launch:
+    name: iOS launch before and after iOS 26 (simulators)
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      # Xcode 26 SDK, plus the iOS 18.6 and 26.2 simulator runtimes of this image.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Build the smoke binary for the simulator, deployment target 15.0
+        run: |
+          set -euo pipefail
+          xcrun --sdk iphonesimulator swiftc -swift-version 5 -target arm64-apple-ios15.0-simulator \
+            ios/Sources/AgeRangeAnswer.swift ios/Sources/AgeRangeStore.swift tests/ios-launch/main.swift \
+            -o "$RUNNER_TEMP/age-range-launch"
+          # The load command that names DeclaredAgeRange must be LC_LOAD_WEAK_DYLIB.
+          load=$(xcrun otool -l "$RUNNER_TEMP/age-range-launch" | awk '/^ *cmd / {cmd = $2} /name .*DeclaredAgeRange\.framework/ {print cmd}')
+          echo "DeclaredAgeRange load command: ${load:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$load" = LC_LOAD_WEAK_DYLIB ] || { echo "::error::DeclaredAgeRange is not weak-linked"; exit 1; }
+      - name: Run it on iOS 18.6 (no DeclaredAgeRange) and iOS 26.2
+        run: |
+          set -euo pipefail
+          for runtime in 18.6 26.2; do
+            id=$(xcrun simctl list devices available -j | jq -r --arg v "com.apple.CoreSimulator.SimRuntime.iOS-${runtime//./-}" \
+              '.devices[$v] // [] | map(select(.name | startswith("iPhone"))) | .[0].udid')
+            [ -n "$id" ] && [ "$id" != null ] || { echo "::error::no iPhone simulator for iOS $runtime"; exit 1; }
+            xcrun simctl boot "$id"
+            xcrun simctl bootstatus "$id" -b
+            output=$(xcrun simctl spawn "$id" "$RUNNER_TEMP/age-range-launch")
+            echo "iOS $runtime: $output" | tee -a "$GITHUB_STEP_SUMMARY"
+            xcrun simctl shutdown "$id"
+            case "$runtime:$output" in
+              18.6:unsupported | 26.2:declared-age-range:*) ;;
+              *) echo "::error::unexpected answer on iOS $runtime"; exit 1 ;;
+            esac
+          done
