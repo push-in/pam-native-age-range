@@ -133,7 +133,7 @@ The payload keys and values are the wire contract in [`pam-native.idl.json`](pam
 **On a device:**
 
 - **Android:** the API only answers apps installed or updated by Google Play. Anything else gets `APP_NOT_OWNED`, unless the device's Google account is a [license tester](https://developer.android.com/google/play/age-signals/test-age-signals-api#testing-with-license-testers) and the package name matches your Play Console app, which lets debug builds reach the live API.
-- **iOS:** use the Declared Age Range sandbox scenarios in the device's Developer settings or App Store Connect ([testing age assurance](https://developer.apple.com/documentation/declaredagerange/testing-age-assurance-in-sandbox)).
+- **iOS:** use the Declared Age Range sandbox scenarios in the device's Developer settings or App Store Connect ([testing age assurance](https://developer.apple.com/documentation/storekit/testing-age-assurance-in-sandbox)).
 
 **This repository's CI** checks the Android flow with Google's `FakeAgeSignalsManager`, compiles the iOS module on Xcode 16.4, 26.0.1, 26.2, 26.4.1 and 26.6, checks that every Declared Age Range symbol is weakly linked, and runs a smoke binary on iOS 18.6 and 26.2 simulators.
 
