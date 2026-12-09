@@ -62,16 +62,28 @@ if #available(macOS 26.0, iOS 26.0, *) {
     expect(AgeRangeStore.source(nil), nil, "no declaration")
     expect(AgeRangeStore.source(.selfDeclared), .selfDeclared, "selfDeclared")
     expect(AgeRangeStore.source(.guardianDeclared), .guardian, "guardianDeclared")
+    // Building a newer case needs its OS version (matching one in a switch
+    // does not), so these run on macOS 26.5+ runners and fail loudly elsewhere.
     #if compiler(>=6.3.2)
-    expect(AgeRangeStore.source(.confirmed), .verified, "confirmed (iOS 26.5 SDK)")
+    if #available(macOS 26.5, iOS 26.5, *) {
+        expect(AgeRangeStore.source(.confirmed), .verified, "confirmed (iOS 26.5 SDK)")
+    } else {
+        failures += 1
+        print("FAIL: building .confirmed needs macOS 26.5 or later")
+    }
     #endif
     #if compiler(>=6.2.3)
-    let checked: [AgeRangeService.AgeRangeDeclaration] = [
-        .paymentChecked, .governmentIDChecked, .checkedByOtherMethod,
-        .guardianPaymentChecked, .guardianGovernmentIDChecked, .guardianCheckedByOtherMethod,
-    ]
-    for declaration in checked {
-        expect(AgeRangeStore.source(declaration), .verified, "\(declaration) (iOS 26.2 SDK)")
+    if #available(macOS 26.2, iOS 26.2, *) {
+        let checked: [AgeRangeService.AgeRangeDeclaration] = [
+            .paymentChecked, .governmentIDChecked, .checkedByOtherMethod,
+            .guardianPaymentChecked, .guardianGovernmentIDChecked, .guardianCheckedByOtherMethod,
+        ]
+        for declaration in checked {
+            expect(AgeRangeStore.source(declaration), .verified, "\(declaration) (iOS 26.2 SDK)")
+        }
+    } else {
+        failures += 1
+        print("FAIL: building the ...Checked declarations needs macOS 26.2 or later")
     }
     #endif
     expect(AgeRangeStore.answer(.declinedSharing, mandatory: true), .declined(mandatory: true), "declinedSharing")
