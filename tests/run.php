@@ -305,6 +305,14 @@ check('the plugin manifest is valid and names this provider', static function ()
     same(AgeRange::MODULE, is_array($module) ? ($module['name'] ?? null) : null, 'module name');
 });
 
+check('the plugin reasons are the strings the native modules send', static function (): void {
+    $root = dirname(__DIR__);
+    $kotlin = (string) file_get_contents($root.'/android/src/main/kotlin/dev/pam/agerange/AgeRangeAnswer.kt');
+    $swift = (string) file_get_contents($root.'/ios/Sources/AgeRangeAnswer.swift');
+    same(true, str_contains($kotlin, '"'.AgeRange::ERROR_UNEXPECTED.'"'), 'Kotlin AgeRangeAnswer.UNEXPECTED');
+    same(true, str_contains($swift, '"'.AgeRange::ERROR_UNEXPECTED.'"'), 'Swift AgeRangeAnswer.unexpected');
+});
+
 check('src runs on the PAM mobile PHP runtime (MobileRuntimeAudit)', static function (): void {
     same([], (new MobileRuntimeAudit())->auditDirectory(dirname(__DIR__).'/src'), 'findings');
 });

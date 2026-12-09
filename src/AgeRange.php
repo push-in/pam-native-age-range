@@ -44,6 +44,12 @@ final class AgeRange
     /** The native module answered outside its contract. */
     public const string ERROR_INVALID_RESPONSE = 'invalidResponse';
 
+    /**
+     * The store's API failed in a way the native module does not map (an error
+     * of another type), or answered in a shape it does not know.
+     */
+    public const string ERROR_UNEXPECTED = 'unexpectedError';
+
     /** @var array<string, list<Promise>> requests waiting for the store, by age gates */
     private static array $waiting = [];
 

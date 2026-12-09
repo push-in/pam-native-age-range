@@ -87,10 +87,11 @@ A store that reports `Shared` without a lower bound, or with bounds that cannot 
 
 | `error` | When |
 | --- | --- |
-| `unsupported` | No store age range API: iOS before 26, an iOS app built with an SDK older than iOS 26's, or a native build without this plugin (rebuild after installing it) |
+| `unsupported` | No store age range API: iOS before 26, an iOS app built with an SDK older than iOS 26's, or a native build without this plugin (rebuild after installing it). Any failure of the native bridge itself, such as an exception thrown by the native module, is also reported this way |
 | `noScreen` | No foreground Android activity or iOS view controller to show the store's prompt on |
 | `noRange` | The store said the range is shared but sent no usable bounds |
 | `invalidResponse` | The native module answered outside its contract (PHP and native code from different versions) |
+| `unexpectedError` | The store's API failed with an error the native module does not map, or answered in a shape it does not know |
 
 Values Apple or Google add after the SDK the app was built with are never guessed: an unknown `ageRangeDeclaration` or tier gives `source: null`, and an unknown iOS error keeps its code (`AgeRangeService.Error.<code>`). Build iOS apps with Xcode 26.5 or later to get `confirmed` and the iOS 26.4 regulatory features; iOS 27's new errors (`network`, `declinedOnboarding`, `invalidAccount`) arrive by code until the plugin is built with that SDK.
 
@@ -109,6 +110,7 @@ This README is not legal advice. Whether and how the law applies to your app is 
 
 - The plugin does not log, store or send the answer anywhere. It goes only to the PHP code that asked.
 - [Google Play's terms](https://developer.android.com/google/play/age-signals/overview#terms-service) allow the Age Signals answer only for age-appropriate content and experiences: **no advertising, marketing, user profiling or analytics**. Misuse can end your API access and get your apps removed from Google Play.
+- The answer is what the device reports. If your backend unlocks content based on a range the app sends, treat it as client input: a rooted or jailbroken device, or a hooked app, can change it.
 - Nothing runs in the background: the native module does no work until `AgeRange::request()` is called.
 - No Android permission is added. The Play library adds two transparent, non-exported activities that show its prompt. On iOS the only addition is the entitlement.
 
@@ -153,7 +155,7 @@ Required PAM Native capabilities: `runtime.modules.v1`, `wire.binary.v1`. Out of
 
 | Package | Version and date | License | Used? |
 | --- | --- | --- | --- |
-| [`com.google.android.play:age-signals`](https://developer.android.com/google/play/age-signals/overview) | 0.0.6, 2026-11-19 (Google Maven) | Android Software Development Kit License | **Yes**, the official API. It pulls `play-services-basement` 18.9.0, `play-services-tasks` 18.4.0, Play Core `core-common` 2.0.4 and AndroidX core and fragment. Gradle resolves it in the app's build; this repository does not redistribute it. Its `testing` package ships `FakeAgeSignalsManager`, used by the unit tests |
+| [`com.google.android.play:age-signals`](https://developer.android.com/google/play/age-signals/overview) | 0.0.6, 2026-11-19 (Google Maven) | Android Software Development Kit License | **Yes**, the official API. It pulls `play-services-basement` 18.9.0, `play-services-tasks` 18.2.0 (the app's build may resolve a newer one), Play Core `core-common` 2.0.4 and AndroidX core and fragment. Gradle resolves it in the app's build; this repository does not redistribute it. Its `testing` package ships `FakeAgeSignalsManager`, used by the unit tests |
 | [Declared Age Range](https://developer.apple.com/documentation/declaredagerange) | iOS 26.0+ | Apple SDK | **Yes**, Apple's system framework; nothing to download |
 | [`expo-age-range`](https://github.com/expo/expo/tree/main/packages/expo-age-range) | 58.0.3, 2026-11-11 (npm, 197k downloads a week) | MIT | No: an Expo module for React Native. It was read to compare how the iOS 26.2 and 26.5 declaration values are handled |
 | [`jeffersongoncalves/laravel-lgpd-minors`](https://packagist.org/packages/jeffersongoncalves/laravel-lgpd-minors) | 1.0.0, 2026-11-17 (281 downloads) | MIT | No: it keeps age assurance results on a Laravel server and does not read the stores. It can complement this plugin on your backend |
