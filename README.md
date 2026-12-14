@@ -21,7 +21,7 @@ One PHP call reads Google Play Age Signals on Android and Declared Age Range on 
 <a id="install"></a>
 ## <picture><img src=".github/assets/icons/terminal.svg" width="22" height="22" alt=""></picture> Install
 
-Inside a PAM Native project (core 1.55 or later):
+Inside a PAM Native project (core 1.58 or later):
 
 ```sh
 pam composer require pushinbr/pam-native-age-range
@@ -146,7 +146,7 @@ The payload keys and values are the wire contract in [`pam-native.idl.json`](pam
 | --- | --- | --- |
 | Android | API 26+ | `com.google.android.play:age-signals:0.0.6` (beta API); the app must come from Google Play |
 | iOS | 15.0+ (answers on 26+) | Declared Age Range is weakly linked, so the app still launches on iOS 15 to 18 and answers `unsupported` there |
-| PAM Native | 1.55.0 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
+| PAM Native | 1.58.0 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
 
 Required PAM Native capabilities: `runtime.modules.v1`, `wire.binary.v1`. Out of scope for 0.1.0: significant change approval (`significantChangeStatus`, `SignificantUpdateAction`) and Google Play's `installId`.
 

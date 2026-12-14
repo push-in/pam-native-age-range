@@ -50,7 +50,7 @@ final class AgeRange
      */
     public const string ERROR_UNEXPECTED = 'unexpectedError';
 
-    /** @var array<string, list<Promise>> requests waiting for the store, by age gates */
+    /** @var array<string, list<Promise<AgeRangeResult>>> requests waiting for the store, by age gates */
     private static array $waiting = [];
 
     private function __construct()
@@ -68,11 +68,13 @@ final class AgeRange
      *                         apart, that bound the ranges iOS returns. Google
      *                         Play ignores them: its bands are the defaults
      *                         above or the ones set in the Play Console.
+     * @return Thenable<AgeRangeResult>
      */
     public static function request(array $gates = self::DEFAULT_GATES): Thenable
     {
         $gates = self::validGates($gates);
         $key = implode(',', $gates);
+        /** @var Promise<AgeRangeResult> $promise settle() resolves it with an AgeRangeResult only */
         $promise = new Promise();
         if (isset(self::$waiting[$key])) {
             self::$waiting[$key][] = $promise;

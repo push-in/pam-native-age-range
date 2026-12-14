@@ -5,6 +5,16 @@ All notable changes to this package are documented here. This project follows
 
 ## Unreleased
 
+### Changed
+
+- `AgeRange::request()` returns `Thenable<AgeRangeResult>`, so PHPStan
+  accepts `->then(function (AgeRangeResult $range) { ... })`, the README's
+  example, and checks the callback's type. Requires PAM Native 1.58
+  (`composer.json` and `pam-native.plugin.json`), where `Thenable` became
+  generic. PHPDoc only: no runtime change.
+
+## 0.1.0 - 2026-12-09
+
 ### Added
 
 - `AgeRange::request()`: the person's age range from Google Play Age Signals
