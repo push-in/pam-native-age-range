@@ -102,6 +102,7 @@ Brazil's Digital ECA asks apps aimed at, or likely to be used by, children and t
 
 - **Google Play:** starting January 2027, the Play Age Signals API returns age information for users in Brazil on a mandatory basis ([regional protections](https://developer.android.com/distribute/age-appropriate-experiences/regional-protections), [Distributing your app in Brazil](https://support.google.com/googleplay/android-developer/answer/6223646#digital_eca_requirements)).
 - **App Store:** developers who distribute in Brazil use the Declared Age Range API to get the age category, and since February 24, 2026 the App Store blocks 18+ apps in Brazil for people not confirmed as adults ([Apple Developer news](https://developer.apple.com/news/?id=f5zj08ey), [age assurance Q&A](https://developer.apple.com/support/age-assurance/)).
+  Apple shares the age category in Brazil only on iOS and iPadOS 27.1 or later (California needs 27.3 or later, Texas 27.4 or later; [Age assurance frameworks and updates](https://developer.apple.com/support/age-assurance/)). This plugin answers from iOS 26, but Apple does not say what the API returns in those regions on older releases, so do not build a regional age check on them.
 
 This README is not legal advice. Whether and how the law applies to your app is for you and your counsel to decide; the links above are the stores' own pages.
 
